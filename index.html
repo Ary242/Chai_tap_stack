@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chai Tap &amp; Stack — Cutting Chai Edition</title>
+  <style>
+    :root {
+      --espresso: #1a0f0a;
+      --indigo: #1e1c36;
+      --amber: #f59e0b;
+      --gold: #fcd34d;
+      --chai: #d97706;
+      --cream: #fff8eb;
+      --muted: rgba(255, 248, 235, 0.72);
+      --glass-bg: rgba(34, 19, 13, 0.56);
+      --glass-border: rgba(252, 211, 77, 0.28);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #140b08;
+      color: var(--cream);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      touch-action: none;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Full-bleed live game canvas container */
+    #stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* Minimal glassmorphism HUD */
+    .hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: env(safe-area-inset-top, 12px) 14px 10px;
+      padding-top: max(12px, env(safe-area-inset-top));
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .score-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .score-block {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+    }
+
+    .score-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .score-value {
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--cream);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .score-value.best {
+      font-size: 16px;
+      color: var(--gold);
+    }
+
+    .divider {
+      width: 1px;
+      height: 16px;
+      background: rgba(252, 211, 77, 0.25);
+    }
+
+    .streak-badge {
+      display: none;
+      align-self: flex-start;
+      align-items: center;
+      gap: 5px;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.92), rgba(217, 119, 6, 0.92));
+      color: #1a0f0a;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid #fde68a;
+      box-shadow: 0 4px 14px rgba(245, 158, 11, 0.4);
+      animation: popIn 0.2s ease-out;
+    }
+
+    .streak-badge.visible {
+      display: inline-flex;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.75); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .mute-btn {
+      pointer-events: auto;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      color: var(--gold);
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+      transition: transform 0.12s ease, background 0.2s ease;
+    }
+
+    .mute-btn:active {
+      transform: scale(0.9);
+      background: rgba(245, 158, 11, 0.24);
+    }
+
+    /* Tap hint during first drop */
+    .tap-hint {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(26, 15, 10, 0.52);
+      border: 1px solid rgba(252, 211, 77, 0.25);
+      color: var(--gold);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      padding: 6px 14px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      z-index: 8;
+    }
+
+    .tap-hint.visible {
+      opacity: 1;
+    }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 20;
+      text-align: center;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    .overlay-dim {
+      background: rgba(16, 9, 6, 0.58);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+
+    .card {
+      width: 100%;
+      max-width: 320px;
+      background: linear-gradient(160deg, rgba(44, 24, 16, 0.92), rgba(24, 14, 12, 0.95));
+      border: 1.5px solid rgba(252, 211, 77, 0.38);
+      border-radius: 26px;
+      padding: 26px 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .start-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 22px 24px;
+      margin-top: -12vh;
+      pointer-events: auto;
+    }
+
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 2.2px;
+      text-transform: uppercase;
+      color: var(--gold);
+      opacity: 0.9;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+    }
+
+    .hero-title {
+      font-size: 36px;
+      line-height: 1.05;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      background: linear-gradient(180deg, #fff8eb 0%, #fcd34d 60%, #d97706 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.65));
+    }
+
+    .best-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--cream);
+      backdrop-filter: blur(8px);
+    }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 16px;
+      padding: 14px 18px;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #d97706 100%);
+      color: #1a0f0a;
+      border: 1px solid #fef3c7;
+      box-shadow: 0 10px 26px rgba(245, 158, 11, 0.38);
+    }
+
+    .btn-play-hero {
+      width: auto;
+      min-width: 196px;
+      padding: 15px 34px;
+      font-size: 17px;
+      border-radius: 999px;
+      margin-top: 6px;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 248, 235, 0.08);
+      color: var(--cream);
+      border: 1px solid rgba(252, 211, 77, 0.28);
+    }
+
+    .new-best-badge {
+      display: none;
+      margin: 0 auto 10px;
+      background: linear-gradient(90deg, #fde68a, #f59e0b);
+      color: #1a0f0a;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 1.2px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .new-best-badge.visible {
+      display: inline-block;
+    }
+
+    .modal-title {
+      font-size: 26px;
+      font-weight: 900;
+      color: var(--cream);
+      margin-bottom: 14px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(252, 211, 77, 0.16);
+      border-radius: 16px;
+      padding: 12px 8px;
+      margin-bottom: 18px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-item .k {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .stat-item .v {
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--cream);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-item .v.gold {
+      color: var(--gold);
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Rewarded Ad Progress */
+    .ad-progress {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      margin: 16px 0 8px;
+    }
+
+    .ad-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #fde68a, #f59e0b);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    /* Clean 50px bottom banner ad placeholder */
+    .ad-banner {
+      height: 50px;
+      width: 100%;
+      flex-shrink: 0;
+      background: #120a07;
+      border-top: 1px solid rgba(252, 211, 77, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 11px;
+      color: rgba(255, 248, 235, 0.55);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      z-index: 15;
+    }
+
+    .ad-pill {
+      background: rgba(252, 211, 77, 0.18);
+      color: var(--gold);
+      border: 1px solid rgba(252, 211, 77, 0.35);
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Live Game Stage -->
+    <div id="stage">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Top HUD (visible during gameplay) -->
+      <div class="hud" id="hud" style="display: none;">
+        <div class="hud-left">
+          <div class="score-pill">
+            <div class="score-block">
+              <span class="score-label">Score</span>
+              <span class="score-value" id="scoreEl">0</span>
+            </div>
+            <div class="divider"></div>
+            <div class="score-block">
+              <span class="score-label">Best</span>
+              <span class="score-value best" id="bestEl">0</span>
+            </div>
+          </div>
+          <div class="streak-badge" id="streakBadge">🔥 PERFECT x2</div>
+        </div>
+        <button class="mute-btn" id="muteBtn" aria-label="Toggle Sound">🔊</button>
+      </div>
+
+      <!-- Subtle tap hint for first drop -->
+      <div class="tap-hint" id="tapHint">Tap anywhere to drop</div>
+
+      <!-- Start Overlay (floats over live swaying chai glass) -->
+      <div class="overlay active" id="startOverlay">
+        <div class="start-wrap">
+          <div class="brand-tag">Cutting Chai Edition</div>
+          <h1 class="hero-title">CHAI TAP<br>&amp; STACK</h1>
+          <div class="best-chip">🏆 Best: <span id="startBestEl">0</span></div>
+          <button class="btn btn-primary btn-play-hero" id="playBtn">▶ PLAY</button>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div class="overlay overlay-dim" id="gameOverOverlay">
+        <div class="card">
+          <div class="new-best-badge" id="newBestBadge">★ New Best! ★</div>
+          <div class="modal-title">Chai Spilled!</div>
+          <div class="stats-grid">
+            <div class="stat-item">
+              <span class="k">Score</span>
+              <span class="v" id="finalScoreEl">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="k">Best</span>
+              <span class="v gold" id="finalBestEl">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="k">Max Streak</span>
+              <span class="v" id="finalStreakEl">0</span>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary" id="reviveBtn">🎥 WATCH AD: REVIVE (Full Width)</button>
+            <button class="btn btn-secondary" id="playAgainBtn">↻ PLAY AGAIN</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Simulated Google H5 Games Rewarded Ad Overlay -->
+      <div class="overlay overlay-dim" id="adOverlay" style="z-index: 30;">
+        <div class="card">
+          <div class="brand-tag" style="margin-bottom: 6px;">Google H5 Games Ad</div>
+          <div class="modal-title" style="font-size: 20px; margin-bottom: 4px;">Rewarded Video</div>
+          <div style="font-size: 13px; color: var(--muted);">Restoring full-width cutting chai glass...</div>
+          <div class="ad-progress">
+            <div class="ad-progress-fill" id="adProgressFill"></div>
+          </div>
+          <div style="font-size: 12px; font-weight: 800; color: var(--gold);" id="adCountdownEl">Reward in 3s</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clean 50px Bottom Banner Ad Placeholder -->
+    <div class="ad-banner">
+      <span class="ad-pill">AD</span>
+      <span>Sponsored • Google AdSense Banner Space</span>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =========================================================
+       * 1. PERSISTENCE & HAPTICS
+       * ========================================================= */
+      const STORAGE_KEY = "chai_tap_stack_best_v1";
+      let bestScore = 0;
+      try {
+        bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10) || 0;
+      } catch {
+        bestScore = 0;
+      }
+
+      function saveBest(val) {
+        bestScore = val;
+        try {
+          localStorage.setItem(STORAGE_KEY, String(bestScore));
+        } catch {}
+      }
+
+      function buzz(pattern) {
+        if (navigator.vibrate) {
+          try { navigator.vibrate(pattern); } catch {}
+        }
+      }
+
+      /* =========================================================
+       * 2. WEB AUDIO API SOUND ENGINE (ZERO EXTERNAL FILES)
+       * ========================================================= */
+      class ChaiAudio {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+
+        unlock() {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        toggleMute() {
+          this.unlock();
+          this.muted = !this.muted;
+          return this.muted;
+        }
+
+        // Glass clink / soft cup placement
+        playPlace() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const osc2 = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(240, now + 0.08);
+          osc2.type = "triangle";
+          osc2.frequency.setValueAtTime(1180, now);
+          osc2.frequency.exponentialRampToValueAtTime(640, now + 0.06);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(gain);
+          osc2.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc2.start(now);
+          osc.stop(now + 0.12);
+          osc2.stop(now + 0.12);
+        }
+
+        // Rising pentatonic brass/glass chime scaled to streak combo
+        playPerfect(streak) {
+          if (this.muted || !this.ctx) return;
+          const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+          const idx = Math.min(pentatonic.length - 1, Math.max(0, streak - 1));
+          const freq = pentatonic[idx];
+          const now = this.ctx.currentTime;
+
+          [1, 1.5, 2].forEach((mult, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = i === 0 ? "triangle" : "sine";
+            osc.frequency.setValueAtTime(freq * mult, now + i * 0.025);
+            gain.gain.setValueAtTime(i === 0 ? 0.16 : 0.08, now + i * 0.025);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36 + i * 0.06);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.025);
+            osc.stop(now + 0.46);
+          });
+        }
+
+        // Soft liquid splash sound on overhang slice
+        playSplash() {
+          if (this.muted || !this.ctx) return;
+          const dur = 0.18;
+          const bufferSize = Math.floor(this.ctx.sampleRate * dur);
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.Q.value = 1.6;
+          const now = this.ctx.currentTime;
+          filter.frequency.setValueAtTime(900, now);
+          filter.frequency.exponentialRampToValueAtTime(2200, now + dur);
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+          src.stop(now + dur);
+        }
+
+        // Gentle glass clatter on game over
+        playGameOver() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const freqs = [392, 311, 233];
+          freqs.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(f, now + i * 0.1);
+            osc.frequency.exponentialRampToValueAtTime(f * 0.72, now + i * 0.1 + 0.18);
+            gain.gain.setValueAtTime(0.15, now + i * 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.24);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.1);
+            osc.stop(now + i * 0.1 + 0.26);
+          });
+        }
+      }
+
+      const audio = new ChaiAudio();
+
+      /* =========================================================
+       * 3. DOM REFERENCES
+       * ========================================================= */
+      const stage = document.getElementById("stage");
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const hud = document.getElementById("hud");
+      const scoreEl = document.getElementById("scoreEl");
+      const bestEl = document.getElementById("bestEl");
+      const streakBadge = document.getElementById("streakBadge");
+      const muteBtn = document.getElementById("muteBtn");
+      const tapHint = document.getElementById("tapHint");
+
+      const startOverlay = document.getElementById("startOverlay");
+      const startBestEl = document.getElementById("startBestEl");
+      const playBtn = document.getElementById("playBtn");
+
+      const gameOverOverlay = document.getElementById("gameOverOverlay");
+      const newBestBadge = document.getElementById("newBestBadge");
+      const finalScoreEl = document.getElementById("finalScoreEl");
+      const finalBestEl = document.getElementById("finalBestEl");
+      const finalStreakEl = document.getElementById("finalStreakEl");
+      const reviveBtn = document.getElementById("reviveBtn");
+      const playAgainBtn = document.getElementById("playAgainBtn");
+
+      const adOverlay = document.getElementById("adOverlay");
+      const adProgressFill = document.getElementById("adProgressFill");
+      const adCountdownEl = document.getElementById("adCountdownEl");
+
+      startBestEl.textContent = bestScore;
+      bestEl.textContent = bestScore;
+
+      /* =========================================================
+       * 4. GAME STATE & CONSTANTS
+       * ========================================================= */
+      let W = 390;
+      let H = 680;
+      let DPR = 1;
+
+      const GLASS_H = 42;
+      const PERFECT_TOLERANCE = 6; // forgiving tight snap tolerance (px)
+      const WIDEN_STREAK = 3;      // consecutive PERFECTs to slightly widen glass
+      const WIDEN_AMOUNT = 14;
+
+      let state = "start"; // "start" | "playing" | "gameover" | "ad"
+      let score = 0;
+      let streak = 0;
+      let maxStreak = 0;
+      let newBestEarned = false;
+      let reviveUsed = false;
+
+      let baseWidth = 172;
+      let stack = [];
+      let moving = null;
+      let moveDir = 1;
+      let moveSpeed = 165;
+      let camY = 0;
+      let targetCamY = 0;
+      let screenShake = 0;
+      let shimmerTimer = 0;
+      let elapsedGlobal = 0;
+
+      // Visual juice arrays
+      let slices = [];     // tumbling overhanging pieces
+      let droplets = [];   // amber chai splash particles
+      let rings = [];      // golden perfect rings
+      let floatTexts = []; // "PERFECT xN!"
+      let bokeh = [];      // warm tapri bokeh orbs
+      let steam = [];      // gentle rising steam wisps
+      let stars = [];      // subtle twilight/night stars
+
+      function initAtmosphere() {
+        bokeh = [];
+        for (let i = 0; i < 18; i++) {
+          bokeh.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: 14 + Math.random() * 44,
+            speedY: 4 + Math.random() * 10,
+            drift: Math.random() * Math.PI * 2,
+            alpha: 0.04 + Math.random() * 0.09,
+            warm: Math.random() > 0.3
+          });
+        }
+        stars = [];
+        for (let i = 0; i < 42; i++) {
+          stars.push({
+            x: Math.random() * W,
+            y: Math.random() * (H * 0.72),
+            r: 0.8 + Math.random() * 1.8,
+            twinkle: Math.random() * Math.PI * 2
+          });
+        }
+        steam = [];
+      }
+
+      function resize() {
+        const rect = stage.getBoundingClientRect();
+        W = Math.max(300, rect.width);
+        H = Math.max(400, rect.height);
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        baseWidth = Math.min(184, Math.max(132, Math.floor(W * 0.48)));
+        if (bokeh.length === 0) initAtmosphere();
+      }
+
+      window.addEventListener("resize", resize);
+
+      /* =========================================================
+       * 5. COLOR INTERPOLATION FOR DYNAMIC SKY PROGRESSION
+       *    Evening Tapri -> Twilight -> Starry Night -> Golden Sunrise
+       * ========================================================= */
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpRGB(c1, c2, t) {
+        return [
+          Math.round(lerp(c1[0], c2[0], t)),
+          Math.round(lerp(c1[1], c2[1], t)),
+          Math.round(lerp(c1[2], c2[2], t))
+        ];
+      }
+
+      function getSkyColors(heightScore) {
+        const palettes = [
+          { top: [30, 28, 54],  mid: [45, 24, 24],  bot: [26, 15, 10] }, // 0: Evening Tapri
+          { top: [20, 22, 58],  mid: [58, 30, 62],  bot: [28, 16, 22] }, // 1: Twilight
+          { top: [9, 13, 34],   mid: [19, 24, 52],  bot: [18, 14, 24] }, // 2: Starry Night
+          { top: [56, 36, 72],  mid: [168, 86, 46], bot: [46, 22, 16] }  // 3: Golden Sunrise
+        ];
+        const cycle = (heightScore / 14) % palettes.length;
+        const idx = Math.floor(cycle);
+        const next = (idx + 1) % palettes.length;
+        const t = cycle - idx;
+        return {
+          top: lerpRGB(palettes[idx].top, palettes[next].top, t),
+          mid: lerpRGB(palettes[idx].mid, palettes[next].mid, t),
+          bot: lerpRGB(palettes[idx].bot, palettes[next].bot, t),
+          nightFactor: idx === 2 ? 1 : (idx === 1 ? t : (idx === 3 ? 0 : 0.2))
+        };
+      }
+
+      /* =========================================================
+       * 6. GAME SETUP & RESET
+       * ========================================================= */
+      function resetWorld() {
+        score = 0;
+        streak = 0;
+        maxStreak = 0;
+        newBestEarned = false;
+        reviveUsed = false;
+        camY = 0;
+        targetCamY = 0;
+        screenShake = 0;
+        shimmerTimer = 0;
+        slices = [];
+        droplets = [];
+        rings = [];
+        floatTexts = [];
+        steam = [];
+
+        const baseY = H - 108;
+        const baseX = (W - baseWidth) / 2;
+
+        // First resting base saucer + tray
+        stack = [
+          {
+            x: baseX,
+            y: baseY,
+            w: baseWidth,
+            h: GLASS_H,
+            isBase: true,
+            perfect: false,
+            sloshPhase: 0
+          }
+        ];
+
+        updateHUD();
+        spawnMovingGlass(baseWidth);
+      }
+
+      function spawnMovingGlass(width) {
+        const top = stack[stack.length - 1];
+        const startLeft = Math.random() < 0.5;
+        const margin = 12;
+        const startX = startLeft ? margin : W - width - margin;
+        moveDir = startLeft ? 1 : -1;
+        moveSpeed = Math.min(395, 165 + score * 5.8);
+
+        moving = {
+          x: startX,
+          y: top.y - GLASS_H,
+          w: width,
+          h: GLASS_H,
+          sloshPhase: Math.random() * Math.PI * 2,
+          vx: moveDir * moveSpeed
+        };
+
+        // Smooth camera follow keeps active drop zone comfortably centered
+        const desiredScreenY = H * 0.44;
+        targetCamY = Math.max(0, desiredScreenY - (moving.y));
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = score;
+        bestEl.textContent = bestScore;
+        startBestEl.textContent = bestScore;
+        if (streak >= 2) {
+          streakBadge.textContent = `🔥 PERFECT x${streak}`;
+          streakBadge.classList.add("visible");
+        } else {
+          streakBadge.classList.remove("visible");
+        }
+      }
+
+      /* =========================================================
+       * 7. PARTICLES & JUICE HELPERS
+       * ========================================================= */
+      function spawnChaiSplash(x, y, count = 14) {
+        for (let i = 0; i < count; i++) {
+          const angle = -Math.PI * (0.1 + Math.random() * 0.8);
+          const speed = 70 + Math.random() * 190;
+          droplets.push({
+            x: x + (Math.random() - 0.5) * 14,
+            y: y + Math.random() * 10,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 30,
+            r: 2.2 + Math.random() * 3.8,
+            life: 1,
+            color: Math.random() > 0.35 ? "#f59e0b" : "#fde68a"
+          });
+        }
+      }
+
+      function spawnSteamWisp(x, y, width) {
+        if (steam.length > 26) return;
+        steam.push({
+          x: x + width * (0.25 + Math.random() * 0.5),
+          y: y + 2,
+          vx: (Math.random() - 0.5) * 10,
+          vy: -22 - Math.random() * 18,
+          r: 5 + Math.random() * 7,
+          life: 1,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      /* =========================================================
+       * 8. DROP & SLICING MECHANICS
+       * ========================================================= */
+      function dropGlass() {
+        if (state !== "playing" || !moving) return;
+        audio.unlock();
+        tapHint.classList.remove("visible");
+
+        const top = stack[stack.length - 1];
+        const m = moving;
+        const diff = m.x - top.x;
+        const absDiff = Math.abs(diff);
+
+        // Complete miss -> Game Over
+        if (absDiff >= m.w) {
+          slices.push({
+            x: m.x,
+            y: m.y,
+            w: m.w,
+            h: m.h,
+            vx: moveDir * 70,
+            vy: -30,
+            angle: 0,
+            vAngle: moveDir * 2.8,
+            alpha: 1
+          });
+          spawnChaiSplash(m.x + m.w / 2, m.y + m.h / 2, 18);
+          moving = null;
+          triggerGameOver();
+          return;
+        }
+
+        let placedW = m.w;
+        let placedX = m.x;
+        let isPerfect = false;
+
+        if (absDiff <= PERFECT_TOLERANCE) {
+          // PERFECT! snap dead-center
+          placedX = top.x;
+          placedW = top.w;
+          isPerfect = true;
+          streak += 1;
+          if (streak > maxStreak) maxStreak = streak;
+
+          // Streak reward: every 3 consecutive PERFECTs slightly widens glass toward baseWidth
+          let widened = false;
+          if (streak >= WIDEN_STREAK && streak % WIDEN_STREAK === 0 && placedW < baseWidth) {
+            const newW = Math.min(baseWidth, placedW + WIDEN_AMOUNT);
+            placedX -= (newW - placedW) / 2;
+            placedW = newW;
+            shimmerTimer = 0.7;
+            widened = true;
+          }
+
+          score += 1;
+          audio.playPerfect(streak);
+          buzz(widened ? [18, 24, 30] : 20);
+          screenShake = 4;
+
+          rings.push({
+            x: placedX + placedW / 2,
+            y: m.y + m.h / 2,
+            r: placedW * 0.25,
+            maxR: placedW * 0.85,
+            life: 1
+          });
+
+          const label = widened ? `PERFECT x${streak}! +WIDTH` : `PERFECT x${streak}!`;
+          floatTexts.push({
+            x: placedX + placedW / 2,
+            y: m.y - 12,
+            text: label,
+            life: 1,
+            color: widened ? "#fff3b0" : "#fcd34d"
+          });
+        } else {
+          // Overhang slice physics
+          streak = 0;
+          placedX = Math.max(m.x, top.x);
+          placedW = Math.min(m.x + m.w, top.x + top.w) - placedX;
+
+          const sliceW = absDiff;
+          const sliceX = diff < 0 ? m.x : top.x + top.w;
+          const side = diff < 0 ? -1 : 1;
+
+          slices.push({
+            x: sliceX,
+            y: m.y,
+            w: sliceW,
+            h: m.h,
+            vx: side * (55 + Math.random() * 45),
+            vy: -45,
+            angle: 0,
+            vAngle: side * (2.6 + Math.random() * 1.4),
+            alpha: 1
+          });
+
+          spawnChaiSplash(diff < 0 ? placedX : placedX + placedW, m.y + m.h * 0.35, 14);
+          score += 1;
+          audio.playPlace();
+          audio.playSplash();
+          buzz(12);
+        }
+
+        stack.push({
+          x: placedX,
+          y: m.y,
+          w: placedW,
+          h: m.h,
+          isBase: false,
+          perfect: isPerfect,
+          sloshPhase: m.sloshPhase
+        });
+
+        // Subtle steam burst on placement
+        for (let i = 0; i < 3; i++) spawnSteamWisp(placedX, m.y, placedW);
+
+        if (score > bestScore) {
+          saveBest(score);
+          newBestEarned = true;
+        }
+
+        updateHUD();
+        spawnMovingGlass(placedW);
+      }
+
+      function triggerGameOver() {
+        state = "gameover";
+        screenShake = 8;
+        audio.playGameOver();
+        buzz([40, 30, 60]);
+
+        finalScoreEl.textContent = score;
+        finalBestEl.textContent = bestScore;
+        finalStreakEl.textContent = maxStreak;
+        newBestBadge.classList.toggle("visible", newBestEarned && score > 0);
+        reviveBtn.style.display = reviveUsed ? "none" : "inline-flex";
+
+        hud.style.display = "none";
+        tapHint.classList.remove("visible");
+        gameOverOverlay.classList.add("active");
+      }
+
+      function startGame() {
+        audio.unlock();
+        resetWorld();
+        state = "playing";
+        startOverlay.classList.remove("active");
+        gameOverOverlay.classList.remove("active");
+        hud.style.display = "flex";
+        tapHint.classList.add("visible");
+      }
+
+      function reviveWithFullWidth() {
+        reviveUsed = true;
+        const top = stack[stack.length - 1];
+        top.x = (W - baseWidth) / 2;
+        top.w = baseWidth;
+        top.perfect = true;
+        shimmerTimer = 0.9;
+
+        rings.push({
+          x: top.x + top.w / 2,
+          y: top.y + top.h / 2,
+          r: 20,
+          maxR: baseWidth * 0.95,
+          life: 1
+        });
+        floatTexts.push({
+          x: top.x + top.w / 2,
+          y: top.y - 16,
+          text: "REVIVED! FULL WIDTH",
+          life: 1.2,
+          color: "#fde68a"
+        });
+
+        spawnMovingGlass(baseWidth);
+        gameOverOverlay.classList.remove("active");
+        hud.style.display = "flex";
+        state = "playing";
+        audio.playPerfect(4);
+      }
+
+      function runRewardedAd(onComplete) {
+        state = "ad";
+        gameOverOverlay.classList.remove("active");
+        adOverlay.classList.add("active");
+        adProgressFill.style.width = "0%";
+        adCountdownEl.textContent = "Reward in 3s";
+
+        const duration = 3000;
+        let elapsed = 0;
+        const timer = setInterval(() => {
+          elapsed += 100;
+          const pct = Math.min(100, (elapsed / duration) * 100);
+          adProgressFill.style.width = pct + "%";
+          const rem = Math.max(0, Math.ceil((duration - elapsed) / 1000));
+          adCountdownEl.textContent = rem > 0 ? `Reward in ${rem}s` : "Reward Unlocked!";
+          if (elapsed >= duration) {
+            clearInterval(timer);
+            setTimeout(() => {
+              adOverlay.classList.remove("active");
+              onComplete();
+            }, 180);
+          }
+        }, 100);
+      }
+
+      /* =========================================================
+       * 9. INPUT LISTENERS
+       * ========================================================= */
+      stage.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button") || e.target.closest(".card") || e.target.closest(".start-wrap")) return;
+        if (state === "playing") {
+          dropGlass();
+        }
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space" || e.code === "Enter") {
+          if (state === "playing") {
+            e.preventDefault();
+            dropGlass();
+          } else if (state === "start" && e.code === "Space") {
+            e.preventDefault();
+            startGame();
+          }
+        }
+      });
+
+      playBtn.addEventListener("click", startGame);
+      playAgainBtn.addEventListener("click", startGame);
+      reviveBtn.addEventListener("click", () => {
+        audio.unlock();
+        if (!reviveUsed) runRewardedAd(reviveWithFullWidth);
+      });
+
+      muteBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isMuted = audio.toggleMute();
+        muteBtn.textContent = isMuted ? "🔇" : "🔊";
+      });
+
+      /* =========================================================
+       * 10. ILLUSTRATED CUTTING CHAI GLASS RENDERER
+       * ========================================================= */
+      function drawSaucer(x, y, w) {
+        const cx = x + w / 2;
+        const saucerW = w + 56;
+
+        // Ambient glow underneath saucer
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(cx, y + GLASS_H + 16, saucerW * 0.52, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Wooden tapri counter slab
+        const wood = ctx.createLinearGradient(0, y + GLASS_H + 14, 0, y + GLASS_H + 64);
+        wood.addColorStop(0, "#4a2511");
+        wood.addColorStop(0.5, "#2d1509");
+        wood.addColorStop(1, "#180b04");
+        ctx.fillStyle = wood;
+        ctx.fillRect(0, y + GLASS_H + 14, W, 160);
+        // Subtle brass counter trim
+        ctx.fillStyle = "rgba(252, 211, 77, 0.25)";
+        ctx.fillRect(0, y + GLASS_H + 14, W, 2);
+
+        // Wide cutting chai saucer with brass rim
+        const sg = ctx.createLinearGradient(cx - saucerW / 2, y + GLASS_H, cx + saucerW / 2, y + GLASS_H);
+        sg.addColorStop(0, "#b45309");
+        sg.addColorStop(0.25, "#fde68a");
+        sg.addColorStop(0.5, "#f59e0b");
+        sg.addColorStop(0.75, "#fde68a");
+        sg.addColorStop(1, "#92400e");
+
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.roundRect(cx - saucerW / 2, y + GLASS_H + 1, saucerW, 13, 8);
+        ctx.fill();
+
+        // Inner ceramic plate rim
+        ctx.fillStyle = "#fff8eb";
+        ctx.beginPath();
+        ctx.roundRect(cx - saucerW / 2 + 6, y + GLASS_H - 1, saucerW - 12, 6, 4);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawChaiGlass(x, y, w, h, opts = {}) {
+        const { slosh = 0, perfect = false, shimmer = false, alpha = 1 } = opts;
+        const insetBottom = Math.min(8, w * 0.06);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Subtle glass drop shadow
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.beginPath();
+        ctx.roundRect(x + 2, y + 3, w - 4, h, 4);
+        ctx.fill();
+
+        // Clip to cutting chai glass trapezoid silhouette
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y);
+        ctx.lineTo(x + w - insetBottom, y + h);
+        ctx.lineTo(x + insetBottom, y + h);
+        ctx.closePath();
+        ctx.save();
+        ctx.clip();
+
+        // Outer glass background tint
+        ctx.fillStyle = "rgba(255, 248, 235, 0.14)";
+        ctx.fillRect(x, y, w, h);
+
+        // Warm golden-orange masala chai liquid with gentle sloshing line
+        const liquidTop = y + h * 0.22;
+        const tilt = Math.sin(slosh) * 3.2;
+
+        const chaiGrad = ctx.createLinearGradient(x, liquidTop, x, y + h);
+        chaiGrad.addColorStop(0, "#f59e0b");
+        chaiGrad.addColorStop(0.32, "#d97706");
+        chaiGrad.addColorStop(1, "#92400e");
+
+        ctx.fillStyle = chaiGrad;
+        ctx.beginPath();
+        ctx.moveTo(x - 4, liquidTop + tilt);
+        ctx.quadraticCurveTo(x + w / 2, liquidTop - tilt * 1.15, x + w + 4, liquidTop + tilt);
+        ctx.lineTo(x + w + 4, y + h + 4);
+        ctx.lineTo(x - 4, y + h + 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Creamy foam layer on top of chai
+        ctx.fillStyle = "rgba(255, 248, 230, 0.88)";
+        ctx.beginPath();
+        ctx.moveTo(x - 4, liquidTop + tilt - 3);
+        ctx.quadraticCurveTo(x + w / 2, liquidTop - tilt * 1.15 - 3, x + w + 4, liquidTop + tilt - 3);
+        ctx.lineTo(x + w + 4, liquidTop + tilt + 4);
+        ctx.quadraticCurveTo(x + w / 2, liquidTop - tilt * 1.15 + 4, x - 4, liquidTop + tilt + 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Fluted glass vertical ribs
+        const ribCount = Math.max(3, Math.floor(w / 14));
+        const ribStep = w / ribCount;
+        for (let i = 1; i < ribCount; i++) {
+          const rx = x + i * ribStep;
+          ctx.fillStyle = i % 2 === 0 ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.08)";
+          ctx.fillRect(rx - 1.5, y + 2, 3, h - 4);
+        }
+
+        // Crisp left-side glass highlight sheen
+        const sheen = ctx.createLinearGradient(x, y, x + w * 0.28, y);
+        sheen.addColorStop(0, "rgba(255, 255, 255, 0.34)");
+        sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+        ctx.fillStyle = sheen;
+        ctx.fillRect(x + 2, y, w * 0.26, h);
+
+        // Thick clear glass base
+        ctx.fillStyle = "rgba(255, 248, 235, 0.28)";
+        ctx.fillRect(x, y + h - 5, w, 5);
+
+        ctx.restore(); // end clip
+
+        // Glass outer outline (golden shimmer on PERFECT/streak widen)
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y);
+        ctx.lineTo(x + w - insetBottom, y + h);
+        ctx.lineTo(x + insetBottom, y + h);
+        ctx.closePath();
+
+        if (shimmer || perfect) {
+          ctx.strokeStyle = shimmer ? "#fff3b0" : "rgba(252, 211, 77, 0.9)";
+          ctx.lineWidth = shimmer ? 2.6 : 1.8;
+        } else {
+          ctx.strokeStyle = "rgba(255, 248, 235, 0.48)";
+          ctx.lineWidth = 1.4;
+        }
+        ctx.stroke();
+
+        // Top rim highlight
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x + 1, y + 1);
+        ctx.lineTo(x + w - 1, y + 1);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /* =========================================================
+       * 11. UPDATE & RENDER LOOP
+       * ========================================================= */
+      let lastTime = 0;
+
+      function update(dt) {
+        elapsedGlobal += dt;
+
+        // Ambient bokeh movement
+        for (const b of bokeh) {
+          b.y -= b.speedY * dt;
+          b.x += Math.sin(elapsedGlobal * 0.6 + b.drift) * 6 * dt;
+          if (b.y + b.r < 0) {
+            b.y = H + b.r;
+            b.x = Math.random() * W;
+          }
+        }
+
+        // Gentle rising steam from top glass
+        const top = stack[stack.length - 1];
+        if (top && Math.random() < dt * 2.8) {
+          spawnSteamWisp(top.x, top.y, top.w);
+        }
+        for (const s of steam) {
+          s.y += s.vy * dt;
+          s.x += (s.vx + Math.sin(elapsedGlobal * 2.2 + s.phase) * 14) * dt;
+          s.r += 5 * dt;
+          s.life -= dt * 0.52;
+        }
+        steam = steam.filter(s => s.life > 0);
+
+        // Moving glass oscillation
+        if (moving && (state === "playing" || state === "start")) {
+          const margin = 12;
+          const speed = state === "start" ? 110 : moveSpeed;
+          moving.x += moveDir * speed * dt;
+          moving.sloshPhase += dt * (state === "start" ? 5 : 9);
+
+          if (moving.x + moving.w >= W - margin) {
+            moving.x = W - margin - moving.w;
+            moveDir = -1;
+          } else if (moving.x <= margin) {
+            moving.x = margin;
+            moveDir = 1;
+          }
+        }
+
+        // Smooth camera follow
+        camY += (targetCamY - camY) * Math.min(1, dt * 6.5);
+
+        if (screenShake > 0) {
+          screenShake = Math.max(0, screenShake - dt * 24);
+        }
+        if (shimmerTimer > 0) {
+          shimmerTimer = Math.max(0, shimmerTimer - dt);
+        }
+
+        // Tumbling slices
+        for (const sl of slices) {
+          sl.vy += 980 * dt;
+          sl.x += sl.vx * dt;
+          sl.y += sl.vy * dt;
+          sl.angle += sl.vAngle * dt;
+          sl.alpha -= dt * 0.85;
+        }
+        slices = slices.filter(sl => sl.alpha > 0 && sl.y + camY < H + 120);
+
+        // Splash droplets
+        for (const d of droplets) {
+          d.vy += 640 * dt;
+          d.x += d.vx * dt;
+          d.y += d.vy * dt;
+          d.life -= dt * 1.45;
+        }
+        droplets = droplets.filter(d => d.life > 0);
+
+        // Golden rings
+        for (const r of rings) {
+          r.r += (r.maxR - r.r) * Math.min(1, dt * 9);
+          r.life -= dt * 1.9;
+        }
+        rings = rings.filter(r => r.life > 0);
+
+        // Floating feedback texts
+        for (const ft of floatTexts) {
+          ft.y -= 48 * dt;
+          ft.life -= dt * 1.15;
+        }
+        floatTexts = floatTexts.filter(ft => ft.life > 0);
+      }
+
+      function render() {
+        // 1. Dynamic warm evening tapri -> twilight -> starry night -> sunrise sky
+        const sky = getSkyColors(score);
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, `rgb(${sky.top[0]},${sky.top[1]},${sky.top[2]})`);
+        bg.addColorStop(0.55, `rgb(${sky.mid[0]},${sky.mid[1]},${sky.mid[2]})`);
+        bg.addColorStop(1, `rgb(${sky.bot[0]},${sky.bot[1]},${sky.bot[2]})`);
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Stars fade in gently during twilight / night
+        if (sky.nightFactor > 0.05) {
+          for (const st of stars) {
+            const tw = 0.4 + 0.6 * Math.sin(elapsedGlobal * 2.4 + st.twinkle);
+            ctx.fillStyle = `rgba(255, 248, 220, ${sky.nightFactor * tw * 0.7})`;
+            ctx.beginPath();
+            ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Floating tapri bokeh lights
+        for (const b of bokeh) {
+          ctx.fillStyle = b.warm
+            ? `rgba(245, 158, 11, ${b.alpha})`
+            : `rgba(252, 211, 77, ${b.alpha * 0.85})`;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // World transform with camera + micro screen shake
+        const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+        const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+
+        ctx.save();
+        ctx.translate(shakeX, camY + shakeY);
+
+        // Base saucer + counter
+        if (stack.length > 0) {
+          drawSaucer(stack[0].x, stack[0].y, stack[0].w);
+        }
+
+        // Draw stacked cutting chai glasses (only visible ones)
+        for (let i = 0; i < stack.length; i++) {
+          const g = stack[i];
+          if (g.y + camY > H + 80 || g.y + g.h + camY < -80) continue;
+          const isTopShimmer = shimmerTimer > 0 && i === stack.length - 1;
+          drawChaiGlass(g.x, g.y, g.w, g.h, {
+            slosh: g.sloshPhase + Math.sin(elapsedGlobal * 1.4 + i) * 0.12,
+            perfect: g.perfect,
+            shimmer: isTopShimmer
+          });
+        }
+
+        // Draw rising steam wisps
+        for (const s of steam) {
+          ctx.fillStyle = `rgba(255, 248, 235, ${s.life * 0.16})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Draw moving glass
+        if (moving) {
+          drawChaiGlass(moving.x, moving.y, moving.w, moving.h, {
+            slosh: moving.sloshPhase
+          });
+        }
+
+        // Draw tumbling slices
+        for (const sl of slices) {
+          ctx.save();
+          ctx.translate(sl.x + sl.w / 2, sl.y + sl.h / 2);
+          ctx.rotate(sl.angle);
+          drawChaiGlass(-sl.w / 2, -sl.h / 2, sl.w, sl.h, { alpha: Math.max(0, sl.alpha) });
+          ctx.restore();
+        }
+
+        // Draw golden PERFECT rings
+        for (const r of rings) {
+          ctx.strokeStyle = `rgba(252, 211, 77, ${r.life * 0.9})`;
+          ctx.lineWidth = 3 * r.life;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Draw amber chai splash droplets
+        for (const d of droplets) {
+          ctx.globalAlpha = Math.max(0, d.life);
+          ctx.fillStyle = d.color;
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Floating PERFECT texts
+        ctx.font = "900 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        for (const ft of floatTexts) {
+          ctx.globalAlpha = Math.max(0, ft.life);
+          ctx.fillStyle = "rgba(26, 15, 10, 0.7)";
+          ctx.fillText(ft.text, ft.x + 1, ft.y + 2);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.restore();
+      }
+
+      function loop(ts) {
+        if (!lastTime) lastTime = ts;
+        const dt = Math.min(0.033, (ts - lastTime) / 1000);
+        lastTime = ts;
+        if (state !== "ad") update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      /* =========================================================
+       * 12. BOOT
+       * ========================================================= */
+      resize();
+      resetWorld();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
