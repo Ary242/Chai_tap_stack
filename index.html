@@ -408,9 +408,9 @@
       transition: width 0.08s linear;
     }
 
-    /* Clean 50px bottom banner ad placeholder */
+    /* Footer: inactive ad placeholder + useful site links */
     .ad-banner {
-      height: 50px;
+      height: 78px;
       width: 100%;
       flex-shrink: 0;
       background: #120a07;
@@ -495,18 +495,18 @@
             </div>
           </div>
           <div class="actions">
-            <button class="btn btn-primary" id="reviveBtn">🎥 WATCH AD: REVIVE (Full Width)</button>
+            <button class="btn btn-primary" id="reviveBtn">▶ DEMO REVIVE (NO AD)</button>
             <button class="btn btn-secondary" id="playAgainBtn">↻ PLAY AGAIN</button>
           </div>
         </div>
       </div>
 
-      <!-- Simulated Google H5 Games Rewarded Ad Overlay -->
+      <!-- Demo-only reward flow. This is not a real advertisement. -->
       <div class="overlay overlay-dim" id="adOverlay" style="z-index: 30;">
         <div class="card">
-          <div class="brand-tag" style="margin-bottom: 6px;">Google H5 Games Ad</div>
-          <div class="modal-title" style="font-size: 20px; margin-bottom: 4px;">Rewarded Video</div>
-          <div style="font-size: 13px; color: var(--muted);">Restoring full-width cutting chai glass...</div>
+          <div class="brand-tag" style="margin-bottom: 6px;">Demo Reward</div>
+          <div class="modal-title" style="font-size: 20px; margin-bottom: 4px;">Practice Revive</div>
+          <div style="font-size: 13px; color: var(--muted);">Demo reward sequence — no advertisement is being shown.</div>
           <div class="ad-progress">
             <div class="ad-progress-fill" id="adProgressFill"></div>
           </div>
@@ -515,11 +515,20 @@
       </div>
     </div>
 
-    <!-- Clean 50px Bottom Banner Ad Placeholder -->
-    <div class="ad-banner">
-      <span class="ad-pill">AD</span>
-      <span>Sponsored • Google AdSense Banner Space</span>
-    </div>
+    <!-- Inactive ad placeholder. No advertising is running yet. -->
+    <footer class="ad-banner" style="height:78px; flex-direction:column; gap:5px; padding:6px 8px;">
+      <div style="display:flex; align-items:center; gap:7px;">
+        <span class="ad-pill">AD SPACE</span>
+        <span>Advertising not active</span>
+      </div>
+      <nav aria-label="Website information" style="display:flex; flex-wrap:wrap; justify-content:center; gap:5px 13px; font-size:11px;">
+        <a href="about.html" style="color:#fcd34d; text-decoration:none;">About</a>
+        <a href="how-to-play.html" style="color:#fcd34d; text-decoration:none;">How to Play</a>
+        <a href="privacy-policy.html" style="color:#fcd34d; text-decoration:none;">Privacy</a>
+        <a href="terms.html" style="color:#fcd34d; text-decoration:none;">Terms</a>
+        <a href="contact.html" style="color:#fcd34d; text-decoration:none;">Contact</a>
+      </nav>
+    </footer>
   </div>
 
   <script>
